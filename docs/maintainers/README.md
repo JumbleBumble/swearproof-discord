@@ -24,8 +24,8 @@ Try the tarball in a test bot before publishing.
 ```sh
 git status --short
 npm whoami
-npm publish --dry-run ./.release/swearproof-discord-1.0.0.tgz
-npm publish ./.release/swearproof-discord-1.0.0.tgz
+npm publish --dry-run ./.release/swearproof-discord-1.0.1.tgz
+npm publish ./.release/swearproof-discord-1.0.1.tgz
 ```
 
-Then test a fresh install and tag the commit `v1.0.0`.
+Then test a fresh install and tag the commit `v1.0.1`.

@@ -1,6 +1,6 @@
 import { ActionCache } from './action-cache.js';
 import { MemoryStrikeStore, type StrikeStore } from './escalation.js';
-import { createTextGuard, type TextGuard } from './guard.js';
+import { createTextGuard, toVerdict, type TextGuard } from './guard.js';
 import { inlineCode } from './helpers.js';
 import { buildLogCard, type LogFormatter } from './log.js';
 import { resolvedCard } from './review-card.js';
@@ -247,7 +247,7 @@ export class Moderator {
             message,
             targets: [message],
         };
-        if (verdict.actionable || verdict.flagged) {
+        if (verdict.actionable) {
             forget();
             return { ...base, ...verdict };
         }
@@ -303,10 +303,16 @@ export class Moderator {
                 actionable: true,
                 flagged: false,
                 incomplete,
-                findings,
+                findings: [...verdict.findings, ...findings],
             };
         }
-        return { ...base, ...verdict, incomplete };
+        const unmatched = toVerdict(
+            verdict.findings,
+            incomplete,
+            policy.onIncomplete,
+        );
+        if (unmatched.actionable) this.splits.remove(message.id);
+        return { ...base, ...unmatched };
     }
 
     /** Scan a member's visible name. Takes no action. */
@@ -402,11 +408,17 @@ export class Moderator {
         const result = anyRun
             ? await this.checkRuns(guard, spelled)
             : guard.check(spelled, 'reactions');
+        const everyLetter =
+            result.incomplete &&
+            (policy.onIncomplete === 'block' ||
+                (result.flagged && !result.findings.length));
         const reactions = letters
-            .filter((_, i) =>
-                result.findings.some((f) =>
-                    f.sourceSpans.some((s) => i >= s.start && i < s.end),
-                ),
+            .filter(
+                (_, i) =>
+                    everyLetter ||
+                    result.findings.some((f) =>
+                        f.sourceSpans.some((s) => i >= s.start && i < s.end),
+                    ),
             )
             .map((l) => l.reaction);
         return {
@@ -697,8 +709,10 @@ export class Moderator {
         this.splits.remove(messageId);
     }
 
+    /** Whether user text is safe for the bot to put back. */
     private passes(policy: Policy, text: string): boolean {
-        return !this.guard(policy).check(text).actionable;
+        const { actionable, incomplete } = this.guard(policy).check(text);
+        return !actionable && !incomplete;
     }
 
     private async enforceThread(

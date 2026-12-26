@@ -7,7 +7,13 @@ import type {
 } from 'swearproof';
 
 import { cleanDiscordText } from './text.js';
-import type { Finding, GuardOptions, Mask, TextVerdict } from './types.js';
+import type {
+    Finding,
+    GuardOptions,
+    IncompletePolicy,
+    Mask,
+    TextVerdict,
+} from './types.js';
 
 export type WarningHandler = (message: string) => void;
 
@@ -111,6 +117,21 @@ function tokensAt(text: string, spans: readonly SourceSpan[]): string[] {
         .filter(Boolean);
 }
 
+/** Apply the `onIncomplete` policy to the outcome of one or more scans. */
+export function toVerdict(
+    findings: readonly Finding[],
+    incomplete: boolean,
+    onIncomplete: IncompletePolicy = 'review',
+): TextVerdict {
+    const actionable =
+        findings.some((f) => f.disposition === 'actionable') ||
+        (incomplete && onIncomplete === 'block');
+    const flagged =
+        !actionable &&
+        (findings.length > 0 || (incomplete && onIncomplete === 'review'));
+    return { actionable, flagged, incomplete, findings };
+}
+
 /** Compile a guard. Large block lists are split automatically. */
 export function createTextGuard(
     options: GuardOptions,
@@ -166,14 +187,7 @@ export function createTextGuard(
         const cleaned = cleanDiscordText(original);
         if (cleaned.text !== original) scan(cleaned.text, cleaned.toOriginal);
 
-        const list = [...findings.values()];
-        const actionable =
-            list.some((f) => f.disposition === 'actionable') ||
-            (incomplete && onIncomplete === 'block');
-        const flagged =
-            !actionable &&
-            (list.length > 0 || (incomplete && onIncomplete === 'review'));
-        return { actionable, flagged, incomplete, findings: list };
+        return toVerdict([...findings.values()], incomplete, onIncomplete);
     };
 
     return {

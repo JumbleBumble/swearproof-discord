@@ -64,7 +64,7 @@ Types are `delete`, `timeout`, `nickname`, `thread-name`, `strike`, `warn`, `rep
 
 | Export                                      | Purpose                                |
 | ------------------------------------------- | -------------------------------------- |
-| `checkInteraction(guard, interaction)`      | `true` if option and modal values pass |
+| `checkInteraction(guard, interaction)`      | `true` if all values pass a full scan  |
 | `getInteractionText(interaction)`           | The strings that would be checked      |
 | `syncNativeAutoMod(guild, policy, options)` | Maintain a native AutoMod rule         |
 | `formatVerdict(verdict, results?)`          | Readable summary                       |

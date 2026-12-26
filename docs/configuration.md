@@ -10,7 +10,7 @@ A policy accepts the [swearproof detector options](https://github.com/JumbleBumb
 | `splitMessages`            | off        | `enabled`, `windowSeconds` (2-60, default 10), `maxMessages` (2-16, default 6). Covers messages of up to 12 characters with no spaces.              |
 | `exempt`                   | none       | `roleIds`, `channelIds`, `categoryIds`. Threads inherit from their parent.                                                                          |
 | `scanBots`, `scanWebhooks` | `false`    | Include those authors.                                                                                                                              |
-| `onIncomplete`             | `'review'` | `'allow'`, `'review'` or `'block'` when a scan could not finish.                                                                                    |
+| `onIncomplete`             | `'review'` | `'allow'`, `'review'` or `'block'` when a scan could not finish, including split-message scans.                                                     |
 | `dryRun`                   | `false`    | Report actions as `planned` without doing them.                                                                                                     |
 | `actions.deleteMessages`   | `false`    | Delete actionable messages.                                                                                                                         |
 | `actions.timeoutMs`        | none       | Time out the author, up to 28 days.                                                                                                                 |
@@ -29,7 +29,7 @@ Pass `getPolicy(guildId)` instead of `policy`. Return `null` to skip a server. C
 
 ## Restoring names
 
-`nickname.action: 'restore'` and `actions.restoreThreadNames` put back the previous name if it passes the rules. The previous name is only known for changes made while the bot is running and the member or thread is cached. Otherwise nicknames behave as `'reset'`, and threads use `renameThreads` if set.
+`nickname.action: 'restore'` and `actions.restoreThreadNames` put back the previous name if it can be fully scanned and passes the rules. The previous name is only known for changes made while the bot is running and the member or thread is cached. Otherwise nicknames behave as `'reset'`, and threads use `renameThreads` if set.
 
 ## Log channel
 
@@ -133,7 +133,7 @@ formatRepost: (repost, { droppedFiles }) => ({
 }),
 ```
 
-You can change `content`, `username` and `avatarURL`, or return `null` to skip. The result is scanned again, so it cannot reintroduce blocked text.
+You can change `content`, `username` and `avatarURL`, or return `null` to skip. The result is scanned again, and is not posted if it is blocked or the scan could not finish.
 
 ### Warnings
 

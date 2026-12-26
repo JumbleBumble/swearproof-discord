@@ -1,6 +1,6 @@
 {
     "name": "swearproof-discord",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "private": false,
     "description": "Discord profanity filter and auto-moderation for discord.js bots: bypass-resistant bad word filtering for messages, nicknames, threads and reactions, built on swearproof.",
     "license": "MIT",

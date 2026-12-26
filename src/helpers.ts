@@ -31,14 +31,18 @@ export function getInteractionText(interaction: object): string[] {
     return found;
 }
 
-/** Check input before your bot repeats it. */
+/**
+ * Check input before your bot repeats it. False for actionable text, and for
+ * text that could not be fully scanned, whatever `onIncomplete` says.
+ */
 export function checkInteraction(
     guard: TextGuard,
     interaction: object,
 ): boolean {
-    return !getInteractionText(interaction).some(
-        (text) => guard.check(text).actionable,
-    );
+    return getInteractionText(interaction).every((text) => {
+        const { actionable, incomplete } = guard.check(text);
+        return !actionable && !incomplete;
+    });
 }
 
 /** Discord has no escaping inside inline code, so swap the backticks. */

@@ -43,10 +43,12 @@ export async function planRepost(
     if (!blocked.length) return { skip: 'nothing to mask' };
     if (!message.content.trim()) return { skip: 'no text to repost' };
 
+    const passes = (text: string): boolean => {
+        const { actionable, incomplete } = guard.check(text);
+        return !actionable && !incomplete;
+    };
     const safeName = (name: string): boolean =>
-        !!name &&
-        !/discord|clyde/iu.test(name) &&
-        !guard.check(name).actionable;
+        !!name && !/discord|clyde/iu.test(name) && passes(name);
     const name = message.member?.displayName ?? '';
     const avatarURL = message.member?.displayAvatarURL?.();
     const draft: RepostMessage = {
@@ -64,8 +66,10 @@ export async function planRepost(
 
     if (!final.content || final.content.length > 2_000)
         return { skip: 'empty or too long' };
-    if (guard.check(final.content).actionable)
-        return { skip: 'could not be masked' };
+    if (!passes(final.content)) {
+        const { actionable } = guard.check(final.content);
+        return { skip: actionable ? 'could not be masked' : 'scan incomplete' };
+    }
     if (final.username.length > MAX_USERNAME || !safeName(final.username))
         return { skip: 'username not allowed' };
     return final;
