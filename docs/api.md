@@ -42,6 +42,8 @@ Inspect methods take no action.
 | `incomplete` | The scan could not finish                            |
 | `findings`   | Matched term, surface, confidence, methods and spans |
 
+A finding examined by evasion scoring also has `evasion`, with a `score` and `signals`.
+
 Message verdicts include `targets`, which holds several messages for a split match.
 
 ## Action results

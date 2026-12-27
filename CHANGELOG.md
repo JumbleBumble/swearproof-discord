@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0 — swearproof 0.3
+
+- Requires swearproof 0.3, with much faster scans of large word lists.
+- Added the `numericMatches` and `evasion` policy options, and support for `numericMatches`, `threshold` and `strict` on rules.
+- Findings include `evasion`, and log cards list its signals.
+- Number-only matches such as `455` are now sent to review by default instead of being actionable. A number split across messages is not reported.
+- Some lookalike matches that were only sent to review are now actionable.
+- When custom emoji, masked links or letter emoji change a match's score, the text as users see it decides.
+- To restore 1.x decisions: `numericMatches: 'enforce'` and `evasion: { enabled: false }`.
+
 ## 1.0.1 — Moderation fixes
 
 - Fixed flagged messages clearing split-message history, which let a split word through when one of its pieces was flagged.

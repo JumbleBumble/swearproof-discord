@@ -76,6 +76,8 @@ function buildDetectors(
         privacy,
         steganography,
         cache,
+        numericMatches,
+        evasion,
     } = options;
     const words = chunk(blockedWords, 'blockedWords', warn);
     const raw = chunk(rawBlockedPatterns, 'rawBlockedPatterns', warn);
@@ -90,6 +92,8 @@ function buildDetectors(
         ...(privacy && { privacy }),
         ...(steganography && { steganography }),
         ...(cache && { cache }),
+        ...(numericMatches !== undefined && { numericMatches }),
+        ...(evasion !== undefined && { evasion }),
     };
     const count = Math.max(1, words.length, raw.length);
     return Array.from(
@@ -162,7 +166,6 @@ export function createTextGuard(
                     const key = [
                         match.word,
                         match.ruleId,
-                        match.disposition,
                         ...sourceSpans.map((s) => `${s.start}-${s.end}`),
                     ].join('\0');
                     findings.set(key, {
@@ -175,6 +178,7 @@ export function createTextGuard(
                         disposition: match.disposition,
                         methodIds: match.methodIds,
                         sourceSpans,
+                        ...(match.evasion && { evasion: match.evasion }),
                         ...(match.decodedContent !== undefined && {
                             decodedContent: match.decodedContent,
                         }),

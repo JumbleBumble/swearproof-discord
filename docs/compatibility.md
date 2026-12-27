@@ -2,7 +2,7 @@
 
 ## Versions
 
-The package ships ESM with TypeScript declarations. It targets Node.js 18 or newer, discord.js `^14.22.1` and swearproof `^0.1.0`, both as peer dependencies. Use a maintained Node.js release in production.
+The package ships ESM with TypeScript declarations. It targets Node.js 18 or newer, discord.js `^14.22.1` and swearproof `^0.3.0`, both as peer dependencies. Use a maintained Node.js release in production.
 
 CommonJS applications can load it with `await import('swearproof-discord')`.
 

@@ -44,7 +44,7 @@ No word list is included. Nothing is deleted, timed out or renamed unless you tu
 npm install swearproof-discord swearproof discord.js
 ```
 
-The package uses ESM and includes TypeScript declarations. It needs Node.js 18 or newer, discord.js 14.22 or newer and swearproof 0.1. See [compatibility](docs/compatibility.md).
+The package uses ESM and includes TypeScript declarations. It needs Node.js 18 or newer, discord.js 14.22 or newer and swearproof 0.3. See [compatibility](docs/compatibility.md).
 
 ## Quick start: add a word filter to your Discord bot
 

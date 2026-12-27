@@ -2,6 +2,7 @@ import type {
     ConfidenceLevel,
     DetectionDisposition,
     DetectionMethodId,
+    EvasionAssessment,
     SourceSpan,
     SwearproofOptions,
 } from 'swearproof';
@@ -257,6 +258,8 @@ export interface Finding {
     /** UTF-16 offsets into the original surface text. */
     readonly sourceSpans: readonly SourceSpan[];
     readonly decodedContent?: string;
+    /** Set when evasion scoring examined this match. */
+    readonly evasion?: EvasionAssessment;
 }
 
 /** The result of a scan. */

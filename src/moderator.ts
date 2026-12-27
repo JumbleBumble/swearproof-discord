@@ -294,6 +294,7 @@ export class Moderator {
                 disposition: m.disposition,
                 methodIds: m.methodIds,
                 sourceSpans: m.sourceSpans,
+                ...(m.evasion && { evasion: m.evasion }),
             }));
             const targets = run.filter((e) => ids.has(e.id)).map((e) => e.ref);
             for (const id of ids) this.splits.remove(id);

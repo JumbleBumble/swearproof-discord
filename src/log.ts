@@ -99,6 +99,9 @@ export function buildLogCard(
             .map(
                 (f) =>
                     `**${f.surface.split(':')[0]}** · ${f.confidence} · ${f.methodIds.join(', ')}` +
+                    (f.evasion?.signals.length
+                        ? ` · evasion: ${f.evasion.signals.map((s) => s.id).join(', ')}`
+                        : '') +
                     (f.decodedContent && options.includeContent !== false
                         ? ` · decoded: ${escapeMarkdown(f.decodedContent)}`
                         : ''),

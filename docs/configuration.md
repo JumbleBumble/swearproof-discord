@@ -2,7 +2,7 @@
 
 ## Policy options
 
-A policy accepts the [swearproof detector options](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md) (`blockedWords`, `rawBlockedPatterns`, `allowedWords`, `rules`, `detection`, `steganography`, `budget`, `privacy`, `cache`) plus:
+A policy accepts the [swearproof detector options](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md) (`blockedWords`, `rawBlockedPatterns`, `allowedWords`, `rules`, `detection`, `steganography`, `budget`, `privacy`, `cache`, `numericMatches`, `evasion`) plus:
 
 | Option                     | Default    | Meaning                                                                                                                                             |
 | -------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -18,6 +18,25 @@ A policy accepts the [swearproof detector options](https://github.com/JumbleBumb
 | `actions.renameThreads`    | none       | Replacement thread or post title.                                                                                                                   |
 
 The rest of the policy is covered below: `reactionSpelling`, `log`, `mask`, `actions.escalation`, `actions.repostCensored`, `actions.removeReactions` and `actions.restoreThreadNames`.
+
+## Numbers and lookalikes
+
+| Option           | Default         | Meaning                                                                                           |
+| ---------------- | --------------- | ------------------------------------------------------------------------------------------------- |
+| `numericMatches` | `'review'`      | Matches written only in digits and symbols, such as `455`: `'ignore'`, `'review'` or `'enforce'`. |
+| `evasion`        | on, threshold 3 | `{ enabled, threshold, weights }`. Makes uncertain lookalike matches actionable.                  |
+
+Keyword `rules` also accept `numericMatches`, `threshold` and `strict`. Split-message checks only report actionable matches, so a number split across messages needs `'enforce'`. To restore the 1.x decisions:
+
+```ts
+policy: {
+    blockedWords: ['example'],
+    numericMatches: 'enforce',
+    evasion: { enabled: false },
+}
+```
+
+See [evasion scoring](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md#evasion-scoring) for signals and weights.
 
 ## Large lists
 
