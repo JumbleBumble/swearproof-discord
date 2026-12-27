@@ -151,6 +151,7 @@ export function createTextGuard(
             text: string,
             map: (span: SourceSpan) => SourceSpan,
         ): void => {
+            const found = new Map<string, Finding>();
             for (const detector of detectors) {
                 let detailed;
                 try {
@@ -168,7 +169,8 @@ export function createTextGuard(
                         match.ruleId,
                         ...sourceSpans.map((s) => `${s.start}-${s.end}`),
                     ].join('\0');
-                    findings.set(key, {
+                    if (found.get(key)?.disposition === 'actionable') continue;
+                    found.set(key, {
                         surface,
                         matched: tokensAt(original, sourceSpans),
                         word: match.word,
@@ -185,6 +187,7 @@ export function createTextGuard(
                     });
                 }
             }
+            for (const [key, finding] of found) findings.set(key, finding);
         };
 
         scan(original, (span) => span);

@@ -85,6 +85,16 @@ describe('evasion scoring', () => {
         );
     });
 
+    it.each(['bea\u03b7er', '\u0441h\u0456\u03b7\u03ba\u0455'])(
+        'keeps the actionable result when a weaker one matches %s',
+        (text) => {
+            const guard = createTextGuard({
+                blockedWords: ['beaner', 'chinks'],
+            });
+            expect(guard.check(text).actionable).toBe(true);
+        },
+    );
+
     it('can be disabled', () => {
         expect(createTextGuard(noEvasion).check(greek)).toMatchObject({
             actionable: false,

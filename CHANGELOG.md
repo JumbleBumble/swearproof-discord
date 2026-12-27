@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1 — Lookalike fix
+
+- Fixed a review-only result replacing an actionable one for the same word, which let some lookalike spellings through with only a review.
+
 ## 2.0.0 — swearproof 0.3
 
 - Requires swearproof 0.3, with much faster scans of large word lists.
