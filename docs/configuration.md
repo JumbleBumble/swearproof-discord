@@ -64,7 +64,102 @@ Flagged (uncertain) verdicts get **Remove** and **Ignore** buttons. The clicker 
 
 **Allow this word** appears when you pass `onAllowWord` to `createModerator`, and needs Manage Server. You receive the whole words that matched. Save them to `allowedWords` and return a new policy object from `getPolicy`. Check the words first: allowing one that equals a blocked term unblocks it.
 
-Pending reviews last 24 hours, up to 500, and are lost on restart. `attachModerator` handles the clicks. Without it, call `moderator.handleReview(interaction)`.
+Pending reviews last 24 hours. By default they are held in memory, up to 500, and lost on restart; see [keeping reviews across restarts](#keeping-reviews-across-restarts). `attachModerator` handles the clicks. Without it, call `moderator.handleReview(interaction)`.
+
+## Keeping reviews across restarts
+
+Pass a `reviewStore` to `createModerator`. The package has no database dependency: you implement the storage.
+
+```ts
+const moderator = createModerator({
+    policy,
+    reviewStore,
+    onStoreError: (error, { operation, reviewId }) =>
+        log.error({ error, operation, reviewId }),
+});
+const detach = attachModerator(client, moderator);
+```
+
+A complete PostgreSQL implementation is in [postgres-review-store.ts](../examples/bots/postgres-review-store.ts). Without a `reviewStore`, reviews behave as described above.
+
+### The interface
+
+| Method                        | Contract                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `loadPending({ now, limit })` | Items with status `pending` and `expiresAt > now`, at most `limit` (500) |
+| `create(item)`                | Insert and resolve `true`. If the ID exists, change nothing: `false`     |
+| `get(id)`                     | The item in any status, or `null`                                        |
+| `claim(id, now)`              | Atomically move an unexpired `pending` item to `resolving`               |
+| `update(item)`                | Replace the item with that ID. Reject if nothing was saved               |
+| `delete(id)`                  | Remove the item                                                          |
+| `deleteExpired(now)`          | Optional. Remove items with `expiresAt <= now`; called on load           |
+
+`claim` must be a single conditional write, such as `UPDATE ... WHERE id = $1 AND status = 'pending'`, resolving `true` only if a row changed. A read followed by a write lets two moderators act at once. `get` and `loadPending` must return the status that `claim` set.
+
+Set a timeout in your implementation. The package does not add one, so a call that never settles leaves that review waiting.
+
+### Stored format
+
+A `ReviewItem` is plain JSON. It holds no discord.js objects, policy or message body.
+
+| Field                    | Meaning                                                         |
+| ------------------------ | --------------------------------------------------------------- |
+| `version`                | Format version, currently `1` (`REVIEW_VERSION`)                |
+| `id`                     | 32 hex characters, derived from the offence                     |
+| `status`                 | `pending`, `resolving` or `resolved`                            |
+| `createdAt`, `expiresAt` | Epoch milliseconds                                              |
+| `verdict`                | `kind`, `guildId`, scan flags, `findings`, `contentStored`, IDs |
+| `resolution`             | When resolved: `action`, `moderatorId`, `resolvedAt`, `outcome` |
+
+The IDs in `verdict` depend on `kind`:
+
+| `kind`     | Fields                                                             |
+| ---------- | ------------------------------------------------------------------ |
+| `message`  | `channelId`, `messageId`, `authorId`, `targetIds`                  |
+| `member`   | `userId`, and `name`, `previous` if content is stored              |
+| `thread`   | `threadId`, `ownerId`, and `name`, `previousName` if stored        |
+| `reaction` | `channelId`, `messageId`, and `spelled`, `reactionNames` if stored |
+
+Store the whole item and return it unchanged. Items with a `version` this release does not know are not acted on or modified before they expire.
+
+### Content and privacy
+
+Findings include the matched words, and split-message findings include the joined text. If the policy has `log.includeContent: false` or `privacy.retainInput: false`, no user text is stored: `matched`, `decodedContent`, names and reaction letters are left out. The configured term in `findings[].word` is still stored.
+
+For reviews rebuilt after a restart, this means **Allow this word** asks the moderator to add the word themselves, names are reset instead of restored, and reactions are scanned again. The review ID is a hash that covers the offending text, so someone with database access could test a guess against it.
+
+### Resolving after a restart
+
+The channel, message and member are fetched again from the stored IDs, and your current policy is applied. **Remove** acts on the content as it is now, which may have been edited since the card was posted. If it no longer exists, the review is closed as **No longer exists**. If Discord cannot be reached, nothing changes and the moderator can try again.
+
+Resolved items are kept until they expire, so they are not loaded again and repeated events are recognised. While an item is pending, or for 24 hours after **Ignore**, the same content from the same target posts no second card. `onVerdict` still runs.
+
+### Storage errors
+
+Failures go to `onStoreError`, or to `onWarning` if you give none. `operation` is `load`, `create`, `get`, `claim`, `update`, `delete` or `expire`. Moderation actions do not depend on review storage.
+
+| Failure             | What happens                                                                      |
+| ------------------- | --------------------------------------------------------------------------------- |
+| Load                | `ready()` rejects and the next call retries. Reviews are still read one at a time |
+| Create              | The card is posted without review buttons and says so                             |
+| Read or claim       | The moderator is told to try again. Nothing changes                               |
+| Update after acting | The card shows `not saved to storage`. The outcome is held in memory and retried  |
+
+An unsaved outcome is retried when another review is created, and by `flushReviews()`, until the review expires; after that it is dropped. Its item stays `resolving`, so the action is not repeated. The same applies if the process stops during a resolution: the item stays `resolving` until it expires and needs a manual check.
+
+### Start and shutdown
+
+`attachModerator` starts loading. Without it, call `await moderator.ready()`, which rejects if the load fails. Review clicks wait for the load.
+
+Before closing your database:
+
+```ts
+detach();
+const unsaved = await moderator.flushReviews();
+await pool.end();
+```
+
+`flushReviews` waits for review writes and button handling in progress, and returns the number of outcomes still unsaved. Those are lost when the process exits.
 
 ## Strikes
 

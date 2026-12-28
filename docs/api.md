@@ -16,6 +16,8 @@ Import named exports from `swearproof-discord`. The package has no global modera
 | `onAllowWord`  | `(guildId, words)`; enables the **Allow this word** button |
 | `formatLog`    | Change or replace the log card; `null` posts nothing       |
 | `formatRepost` | Change a censored repost; `null` skips it                  |
+| `reviewStore`  | A `ReviewStore`; defaults to memory                        |
+| `onStoreError` | `(error, { operation, reviewId? })` for review storage     |
 
 | Method                             | Return and semantics                               |
 | ---------------------------------- | -------------------------------------------------- |
@@ -27,6 +29,8 @@ Import named exports from `swearproof-discord`. The package has no global modera
 | `handleReview(interaction)`        | Handle a review button; `false` if not one         |
 | `forgetMessage(messageId)`         | Drop a message from split history                  |
 | `clearStrikes(guildId, userId)`    | Reset a member's strikes                           |
+| `ready()`                          | Load stored reviews; rejects if that fails         |
+| `flushReviews()`                   | Finish review writes; returns the unsaved count    |
 
 Inspect methods take no action.
 
@@ -78,4 +82,6 @@ Types are `delete`, `timeout`, `nickname`, `thread-name`, `strike`, `warn`, `rep
 | `emojiLetter(name)`                         | The letter a reaction emoji stands for |
 | `SplitTracker`, `MemoryStrikeStore`         | Building blocks                        |
 
-Public TypeScript types are exported from the package root.
+`REVIEW_VERSION` is the format of stored reviews.
+
+Public TypeScript types are exported from the package root, including `ReviewStore`, `ReviewItem`, `StoredVerdict`, `ReviewResolution`, `ReviewStatus`, `ReviewAction`, `ReviewStoreOperation` and `ReviewStoreErrorContext`. See [keeping reviews across restarts](configuration.md#keeping-reviews-across-restarts).

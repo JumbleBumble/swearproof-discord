@@ -1,5 +1,15 @@
 export { createModerator, Moderator } from './moderator.js';
 export type { ModeratorOptions } from './moderator.js';
+export { REVIEW_VERSION } from './review-store.js';
+export type {
+    ReviewItem,
+    ReviewResolution,
+    ReviewStatus,
+    ReviewStore,
+    ReviewStoreErrorContext,
+    ReviewStoreOperation,
+    StoredVerdict,
+} from './review-store.js';
 export { createTextGuard } from './guard.js';
 export type { TextGuard, WarningHandler } from './guard.js';
 export { attachModerator } from './attach.js';
@@ -16,7 +26,13 @@ export type { StrikeStore } from './escalation.js';
 export { syncNativeAutoMod } from './automod-sync.js';
 export type { SyncOptions, SyncResult } from './automod-sync.js';
 export { buildLogCard } from './log.js';
-export type { CardOptions, LogCard, LogContext, LogFormatter } from './log.js';
+export type {
+    CardOptions,
+    LogCard,
+    LogContext,
+    LogFormatter,
+    ReviewAction,
+} from './log.js';
 export type {
     RepostContext,
     RepostFormatter,

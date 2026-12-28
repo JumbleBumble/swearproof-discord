@@ -138,17 +138,18 @@ Offline examples run with `npm run examples:check`.
 
 Bot examples need `DISCORD_TOKEN` in a `.env` file. From a source checkout, run `npm run build`, then `npx tsx --env-file=.env examples/bots/basic.ts`.
 
-| Example                                         | Use case                             |
-| ----------------------------------------------- | ------------------------------------ |
-| [Basic](examples/bots/basic.ts)                 | Delete blocked messages              |
-| [Full](examples/bots/full.ts)                   | Most features together               |
-| [Per server](examples/bots/per-server.ts)       | A policy for each server             |
-| [Review and log](examples/bots/review-log.ts)   | Log channel and review buttons       |
-| [Slash command](examples/bots/slash-command.ts) | Guard text before the bot repeats it |
+| Example                                                 | Use case                             |
+| ------------------------------------------------------- | ------------------------------------ |
+| [Basic](examples/bots/basic.ts)                         | Delete blocked messages              |
+| [Full](examples/bots/full.ts)                           | Most features together               |
+| [Per server](examples/bots/per-server.ts)               | A policy for each server             |
+| [Review and log](examples/bots/review-log.ts)           | Log channel and review buttons       |
+| [Saved reviews](examples/bots/postgres-review-store.ts) | Reviews kept in PostgreSQL           |
+| [Slash command](examples/bots/slash-command.ts)         | Guard text before the bot repeats it |
 
 ## Performance and privacy
 
-The package makes no requests beyond the Discord actions you enable. Log cards include the offending text unless `log.includeContent` is `false`. Split-message history, retry protection, pending reviews and default strikes are held in memory.
+The package makes no requests beyond the Discord actions you enable. Log cards include the offending text unless `log.includeContent` is `false`. Split-message history, retry protection, pending reviews and default strikes are held in memory. Pass a [`strikeStore`](docs/configuration.md#strikes) to keep strikes across restarts, and a [`reviewStore`](docs/configuration.md#keeping-reviews-across-restarts) to keep pending reviews.
 
 ## Limitations
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 — Saved reviews
+
+- Added a optional `reviewStore` option, so pending reviews survive a restart. See [the configuration guide](docs/configuration.md#keeping-reviews-across-restarts).
+- Added `onStoreError`, `Moderator.ready()`, `Moderator.flushReviews()`, `REVIEW_VERSION` and the review storage types.
+- Behaviour without a `reviewStore` is unchanged.
+
 ## 2.0.1 — Lookalike fix
 
 - Fixed a review-only result replacing an actionable one for the same word, which let some lookalike spellings through with only a review.

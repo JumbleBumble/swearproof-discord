@@ -2,7 +2,7 @@ import { ActionCache } from './action-cache.js';
 import { MemoryStrikeStore, type StrikeStore } from './escalation.js';
 import { createTextGuard, toVerdict, type TextGuard } from './guard.js';
 import { inlineCode } from './helpers.js';
-import { buildLogCard, type LogFormatter } from './log.js';
+import { buildLogCard, type LogFormatter, type ReviewAction } from './log.js';
 import { resolvedCard } from './review-card.js';
 import { emojiLetter, letterReactions } from './reactions.js';
 import { planRepost, Reposter, type RepostFormatter } from './repost.js';
@@ -10,9 +10,23 @@ import {
     canReview,
     outranks,
     parseReviewId,
+    reviewPlace,
     ReviewQueue,
     type ReviewInteraction,
 } from './review.js';
+import { ReviewPersistence } from './review-persistence.js';
+import {
+    fetchPlace,
+    restoreVerdict,
+    type ReviewPlace,
+} from './review-restore.js';
+import {
+    eventKey,
+    REVIEW_VERSION,
+    type ReviewItem,
+    type ReviewStore,
+    type ReviewStoreErrorContext,
+} from './review-store.js';
 import { SplitTracker } from './split-tracker.js';
 import { cleanDiscordText } from './text.js';
 import { getMessageSurfaces } from './surfaces.js';
@@ -60,9 +74,38 @@ export interface ModeratorOptions {
     readonly formatLog?: LogFormatter;
     /** Change the censored repost. Return null to skip it. */
     readonly formatRepost?: RepostFormatter;
+    /** Keep pending reviews across restarts. Defaults to memory only. */
+    readonly reviewStore?: ReviewStore;
+    /** Review storage failures. Without it they go to `onWarning`. */
+    readonly onStoreError?: (
+        error: unknown,
+        context: ReviewStoreErrorContext,
+    ) => void | Promise<void>;
 }
 
 type Actions = NonNullable<Policy['actions']>;
+
+/** What a review button needs to know about what it resolves. */
+interface Subject {
+    readonly kind: Verdict['kind'];
+    readonly guildId: string;
+    readonly findings: readonly Finding[];
+    readonly place: ReviewPlace;
+    /** Absent when there is nothing left on Discord to remove. */
+    readonly verdict?: Verdict;
+}
+
+const liveSubject = (verdict: Verdict): Subject => ({
+    kind: verdict.kind,
+    guildId: verdict.guildId,
+    findings: verdict.findings,
+    place: reviewPlace(verdict),
+    verdict,
+});
+
+const matchedWords = (findings: readonly Finding[]) => [
+    ...new Set(findings.flatMap((f) => f.matched ?? [])),
+];
 
 const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1_000;
 const STRIKE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -73,6 +116,10 @@ const SPELLING_CACHE = 200;
 const WARNING =
     "Your message broke this server's rules. Active strikes: {strikes}.";
 const PERMANENT_CODES = new Set<unknown>([10003, 10008, 50001, 50013]);
+const EXPIRED = 'This review has expired or was already handled.';
+const NOT_PERMITTED = 'You do not have permission to do that.';
+const STORE_DOWN =
+    'Could not reach review storage. Nothing was changed, so try again.';
 
 function stepFor(escalation: EscalationOptions, count: number) {
     return escalation.steps
@@ -84,6 +131,20 @@ function errorCode(error: unknown): unknown {
     return typeof error === 'object' && error !== null && 'code' in error
         ? error.code
         : undefined;
+}
+
+/** Why a stored review cannot be acted on, if it cannot. */
+function unavailable(item: ReviewItem | null): string | undefined {
+    if (!item || item.expiresAt <= Date.now() || item.status === 'resolved') {
+        return EXPIRED;
+    }
+    if (item.version !== REVIEW_VERSION) {
+        return 'This review was saved in an unsupported format.';
+    }
+    if (item.status === 'resolving') {
+        return 'This review is being handled, or handling was interrupted. Check it manually.';
+    }
+    return undefined;
 }
 
 function hasRole(member: DiscordMember | null, policy: Policy): boolean {
@@ -125,6 +186,7 @@ export class Moderator {
 
     private readonly reposter = new Reposter();
     private readonly reviews = new ReviewQueue();
+    private readonly persistence: ReviewPersistence | undefined;
     private readonly reported = new Map<string, number>();
     private readonly spellings = new WeakMap<
         TextGuard,
@@ -134,6 +196,13 @@ export class Moderator {
 
     constructor(private readonly options: ModeratorOptions) {
         this.strikes = options.strikeStore ?? new MemoryStrikeStore();
+        if (options.reviewStore) {
+            this.persistence = new ReviewPersistence(
+                options.reviewStore,
+                this.reviews,
+                (error, context) => this.storeFailed(error, context),
+            );
+        }
         if (!options.policy === !options.getPolicy) {
             throw new TypeError('Provide exactly one of policy or getPolicy');
         }
@@ -142,6 +211,32 @@ export class Moderator {
 
     private warn(message: string): void {
         (this.options.onWarning ?? console.warn)(message);
+    }
+
+    private storeFailed(
+        error: unknown,
+        context: ReviewStoreErrorContext,
+    ): void {
+        const reason = error instanceof Error ? error.message : 'unknown error';
+        const warn = () =>
+            this.warn(`Review storage ${context.operation} failed: ${reason}`);
+        const { onStoreError } = this.options;
+        if (!onStoreError) return warn();
+        try {
+            void Promise.resolve(onStoreError(error, context)).catch(warn);
+        } catch {
+            warn();
+        }
+    }
+
+    /** Load stored reviews. Rejects on failure and retries on the next call. */
+    ready(): Promise<void> {
+        return this.persistence?.ready() ?? Promise.resolve();
+    }
+
+    /** Wait for review writes. Returns the number still unsaved. */
+    flushReviews(): Promise<number> {
+        return this.persistence?.flush() ?? Promise.resolve(0);
     }
 
     private validate(policy: Policy): void {
@@ -516,15 +611,7 @@ export class Moderator {
         verdict: Verdict,
         results: readonly ActionResult[],
     ): boolean {
-        const id =
-            verdict.kind === 'member'
-                ? `${verdict.member.id}\0${verdict.name}`
-                : verdict.kind === 'thread'
-                  ? `${verdict.thread.id}\0${verdict.thread.name}`
-                  : verdict.kind === 'message'
-                    ? `${verdict.message.id}\0${verdict.message.content}`
-                    : `${verdict.message.id}\0${verdict.spelled}`;
-        const key = `${verdict.kind}\0${verdict.guildId}\0${id}\0${verdict.findings.map((f) => `${f.surface}:${f.word}`).join()}`;
+        const key = eventKey(verdict);
         const now = Date.now();
         const recent = (this.reported.get(key) ?? 0) > now;
         if (recent && !results.some((r) => r.status === 'done')) return false;
@@ -549,6 +636,7 @@ export class Moderator {
                 : verdict.kind === 'thread'
                   ? verdict.thread.client
                   : verdict.message.client;
+        let storedId: string | undefined;
         try {
             const channel = (await client?.channels?.fetch(
                 settings.channelId,
@@ -560,11 +648,22 @@ export class Moderator {
                 this.warn('Log channel is missing or in another server');
                 return;
             }
-            const reviewId =
-                verdict.flagged && settings.reviewButtons !== false
-                    ? this.reviews.add(verdict)
-                    : undefined;
-            let card: object | null = buildLogCard(verdict, results, {
+            let reviewId: string | undefined;
+            let notSaved = false;
+            if (verdict.flagged && settings.reviewButtons !== false) {
+                if (!this.persistence) {
+                    reviewId = this.reviews.add(verdict);
+                } else {
+                    const added = await this.persistence.track(
+                        this.persistence.add(verdict),
+                    );
+                    if (added.status === 'duplicate') return;
+                    if (added.status === 'created') {
+                        reviewId = storedId = added.id;
+                    } else notSaved = true;
+                }
+            }
+            const draft = buildLogCard(verdict, results, {
                 ...(settings.includeContent !== undefined && {
                     includeContent: settings.includeContent,
                 }),
@@ -573,16 +672,24 @@ export class Moderator {
                     !!this.options.onAllowWord &&
                     verdict.findings.some((f) => f.matched?.length),
             });
+            if (notSaved) {
+                draft.embeds[0]!.fields.push({
+                    name: 'Review',
+                    value: 'Could not be saved, so there are no review buttons. Handle this manually.',
+                });
+            }
+            let card: object | null = draft;
             if (this.options.formatLog) {
-                const { components } = card as ReturnType<typeof buildLogCard>;
-                card = await this.options.formatLog(
-                    card as ReturnType<typeof buildLogCard>,
-                    { verdict, results, buttons: components },
-                );
+                card = await this.options.formatLog(draft, {
+                    verdict,
+                    results,
+                    buttons: draft.components,
+                });
             }
             if (!card) return;
             await channel.send({ allowedMentions: { parse: [] }, ...card });
         } catch (error) {
+            if (storedId) await this.persistence!.discard(storedId);
             this.warn(
                 `Could not write the log: ${error instanceof Error ? error.message : 'unknown error'}`,
             );
@@ -596,90 +703,227 @@ export class Moderator {
         const parsed = parseReviewId(input.customId);
         if (!parsed) return false;
         const { action, id } = parsed;
+        if (this.persistence) {
+            return this.persistence.track(
+                this.handleStoredReview(this.persistence, input, action, id),
+            );
+        }
         const refuse = async (content: string) => {
             await input.reply({ content, flags: 64 });
             return true;
         };
         const verdict = this.reviews.get(id);
-        if (!verdict) {
-            return refuse('This review has expired or was already handled.');
+        if (!verdict) return refuse(EXPIRED);
+        const subject = liveSubject(verdict);
+        const allowed = await this.authorise(subject, action, input);
+        if (typeof allowed === 'string') return refuse(allowed);
+        if (!this.reviews.claim(id)) return true;
+        await input.deferUpdate();
+        const outcome = await this.perform(
+            subject,
+            action,
+            allowed.allowTimeout,
+        );
+        await input.editReply(
+            resolvedCard(input.message, `${outcome} · <@${input.user.id}>`),
+        );
+        return true;
+    }
+
+    /** Resolve a review through the store. Acknowledges the button first. */
+    private async handleStoredReview(
+        persistence: ReviewPersistence,
+        input: ReviewInteraction,
+        action: ReviewAction,
+        id: string,
+    ): Promise<boolean> {
+        await input.deferUpdate();
+        const refuse = async (content: string) => {
+            await input.followUp!({ content, flags: 64 });
+            return true;
+        };
+        await persistence.ready().catch(() => {});
+
+        const live = this.reviews.get(id);
+        let item = this.reviews.record(id);
+        if (!item) {
+            let found: ReviewItem | null;
+            try {
+                found = await persistence.get(id);
+            } catch {
+                return refuse(STORE_DOWN);
+            }
+            const problem = unavailable(found);
+            if (problem) {
+                if (found && found.expiresAt <= Date.now()) {
+                    await persistence.discard(id);
+                }
+                return refuse(problem);
+            }
+            item = found!;
         }
+        if (input.guildId !== item.verdict.guildId) {
+            return refuse(NOT_PERMITTED);
+        }
+
+        let subject: Subject;
+        let allowTimeout: boolean;
+        try {
+            subject = live
+                ? liveSubject(live)
+                : await this.restoreSubject(item, action, input);
+            const allowed = await this.authorise(subject, action, input);
+            if (typeof allowed === 'string') return refuse(allowed);
+            allowTimeout = allowed.allowTimeout;
+        } catch (error) {
+            this.warn(
+                `Could not load a review: ${error instanceof Error ? error.message : 'unknown error'}`,
+            );
+            return refuse(
+                'Could not load this review. Nothing was changed, so try again.',
+            );
+        }
+        if (action === 'allow' && !matchedWords(subject.findings).length) {
+            return refuse(
+                'This review was saved without message text. Add the word to your allowed words yourself.',
+            );
+        }
+
+        try {
+            if (!(await persistence.claim(id))) {
+                const current = await persistence.get(id);
+                if (current?.status !== 'pending') this.reviews.claim(id);
+                return refuse(unavailable(current) ?? EXPIRED);
+            }
+        } catch {
+            return refuse(STORE_DOWN);
+        }
+        const outcome = await this.perform(subject, action, allowTimeout);
+        const saved = await persistence.resolve(item, {
+            action,
+            moderatorId: input.user.id,
+            resolvedAt: Date.now(),
+            outcome:
+                action === 'allow' && !item.verdict.contentStored
+                    ? 'Allowed'
+                    : outcome,
+        });
+        const note = saved ? '' : ' · not saved to storage';
+        await input.editReply(
+            resolvedCard(
+                input.message,
+                `${outcome}${note} · <@${input.user.id}>`,
+            ),
+        );
+        return true;
+    }
+
+    /** Fetch what a stored review refers to. Only Remove needs all of it. */
+    private async restoreSubject(
+        item: ReviewItem,
+        action: ReviewAction,
+        input: ReviewInteraction,
+    ): Promise<Subject> {
+        const stored = item.verdict;
+        const { kind, guildId, findings } = stored;
+        const place = await fetchPlace(stored, input);
+        const subject = { kind, guildId, findings, place: place ?? {} };
+        if (action !== 'remove' || !place) return subject;
+        const policy = await this.policyFor(guildId);
+        if (!policy) throw new Error('This server has no policy');
+        this.guard(policy);
+        const verdict = await restoreVerdict(
+            stored,
+            policy,
+            place,
+            input,
+            async (first) =>
+                (await this.inspectReaction(first))?.reactions ?? [],
+        );
+        return verdict ? { ...subject, verdict } : subject;
+    }
+
+    /** A refusal to show, or what this moderator may do. */
+    private async authorise(
+        subject: Subject,
+        action: ReviewAction,
+        input: ReviewInteraction,
+    ): Promise<string | { allowTimeout: boolean }> {
+        const { kind, guildId, place, verdict } = subject;
         if (
-            input.guildId !== verdict.guildId ||
-            !canReview(verdict, action, input)
+            input.guildId !== guildId ||
+            !canReview(kind, place, action, input)
         ) {
-            return refuse('You do not have permission to do that.');
+            return NOT_PERMITTED;
         }
         if (action === 'allow' && !this.options.onAllowWord) {
-            return refuse('Allowing words is not set up.');
+            return 'Allowing words is not set up.';
         }
         const target =
-            verdict.kind === 'member'
+            verdict?.kind === 'member'
                 ? verdict.member
-                : verdict.kind === 'message'
+                : verdict?.kind === 'message'
                   ? verdict.message.member
                   : null;
         const ranked = !!target && outranks(target, input);
         const permitted = !!input.memberPermissions?.has(MODERATE_MEMBERS);
         const allowTimeout = ranked && permitted;
-        if (action === 'remove') {
+        if (action === 'remove' && verdict) {
             if (verdict.kind === 'member' && !ranked) {
-                return refuse('Your highest role must be above theirs.');
+                return 'Your highest role must be above theirs.';
             }
             if (!allowTimeout && (await this.wouldTimeout(verdict))) {
-                return refuse(
-                    permitted
-                        ? 'Removing this would also time out the member, so your highest role must be above theirs.'
-                        : 'Removing this would also time out the member, which needs Moderate Members.',
-                );
+                return permitted
+                    ? 'Removing this would also time out the member, so your highest role must be above theirs.'
+                    : 'Removing this would also time out the member, which needs Moderate Members.';
             }
         }
-        if (!this.reviews.claim(id)) return true;
-        await input.deferUpdate();
-        let outcome = 'Ignored';
+        return { allowTimeout };
+    }
+
+    /** Carry out a claimed review and describe what happened. */
+    private async perform(
+        subject: Subject,
+        action: ReviewAction,
+        allowTimeout: boolean,
+    ): Promise<string> {
         try {
             if (action === 'allow') {
-                const words = [
-                    ...new Set(
-                        verdict.findings.flatMap((f) => f.matched ?? []),
-                    ),
-                ];
-                await this.options.onAllowWord!(verdict.guildId, words);
-                outcome = `Allowed ${words.map(inlineCode).join(', ')}`;
-            } else if (action === 'remove') {
-                const configured = verdict.policy.actions ?? {};
-                const confirmed = {
-                    ...verdict,
-                    actionable: true,
-                    flagged: false,
-                };
-                const results = await this.act(
-                    confirmed,
-                    {
-                        ...configured,
-                        deleteMessages: true,
-                        removeReactions: true,
-                        nickname: configured.nickname ?? { action: 'reset' },
-                        renameThreads:
-                            configured.renameThreads ?? 'Moderated Thread',
-                    },
-                    allowTimeout,
-                );
-                outcome = results.length
-                    ? results.map((r) => `${r.type}: ${r.status}`).join(', ')
-                    : 'Nothing could be changed';
-                await this.options.onVerdict?.(confirmed, results);
+                const words = matchedWords(subject.findings);
+                await this.options.onAllowWord!(subject.guildId, words);
+                return `Allowed ${words.map(inlineCode).join(', ')}`;
             }
+            if (action === 'ignore') return 'Ignored';
+            const { verdict } = subject;
+            if (!verdict) return 'No longer exists';
+            const configured = verdict.policy.actions ?? {};
+            const confirmed = {
+                ...verdict,
+                actionable: true,
+                flagged: false,
+            };
+            const results = await this.act(
+                confirmed,
+                {
+                    ...configured,
+                    deleteMessages: true,
+                    removeReactions: true,
+                    nickname: configured.nickname ?? { action: 'reset' },
+                    renameThreads:
+                        configured.renameThreads ?? 'Moderated Thread',
+                },
+                allowTimeout,
+            );
+            await this.options.onVerdict?.(confirmed, results);
+            return results.length
+                ? results.map((r) => `${r.type}: ${r.status}`).join(', ')
+                : 'Nothing could be changed';
         } catch (error) {
-            outcome = 'Failed, please handle this manually';
             this.warn(
                 `Review failed: ${error instanceof Error ? error.message : 'unknown error'}`,
             );
+            return 'Failed, please handle this manually';
         }
-        await input.editReply(
-            resolvedCard(input.message, `${outcome} · <@${input.user.id}>`),
-        );
-        return true;
     }
 
     private async wouldTimeout(verdict: Verdict): Promise<boolean> {

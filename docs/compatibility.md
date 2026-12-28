@@ -26,4 +26,4 @@ Restoring names, global name changes and split detection depend on what the bot 
 
 ## Sharding
 
-Split history, pending reviews and retry protection are per process. A server stays on one shard, so they work per shard. Supply a shared `strikeStore` if strikes must survive restarts or resharding.
+Split history, pending reviews and retry protection are per process. A server stays on one shard, so they work per shard. Supply a shared `strikeStore` if strikes must survive restarts or resharding, and a [`reviewStore`](configuration.md#keeping-reviews-across-restarts) for pending reviews.

@@ -107,6 +107,8 @@ export function attachModerator(
         },
     );
 
+    void moderator.ready().catch(() => {});
+
     return () => {
         for (const [event, listener] of listeners) client.off(event, listener);
     };
