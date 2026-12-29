@@ -2,7 +2,7 @@
 
 ## Policy options
 
-A policy accepts the [swearproof detector options](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md) (`blockedWords`, `rawBlockedPatterns`, `allowedWords`, `rules`, `detection`, `steganography`, `budget`, `privacy`, `cache`, `numericMatches`, `evasion`) plus:
+A policy accepts the [swearproof detector options](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md) (`blockedWords`, `rawBlockedPatterns`, `allowedWords`, `rules`, `detection`, `steganography`, `budget`, `privacy`, `cache`, `numericMatches`, `evasion`, `masking`, `inflections`) plus:
 
 | Option                     | Default    | Meaning                                                                                                                                             |
 | -------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -26,6 +26,8 @@ The rest of the policy is covered below: `reactionSpelling`, `log`, `mask`, `act
 | `numericMatches` | `'review'`      | Matches written only in digits and symbols, such as `455`: `'ignore'`, `'review'` or `'enforce'`. |
 | `evasion`        | on, threshold 3 | `{ enabled, threshold, weights }`. Makes uncertain lookalike matches actionable.                  |
 
+A code made of one uppercase letter and digits, such as `A55`, is treated as numeric.
+
 Keyword `rules` also accept `numericMatches`, `threshold` and `strict`. Split-message checks only report actionable matches, so a number split across messages needs `'enforce'`. To restore the 1.x decisions:
 
 ```ts
@@ -37,6 +39,49 @@ policy: {
 ```
 
 See [evasion scoring](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md#evasion-scoring) for signals and weights.
+
+## Inflections and masked words
+
+| Option        | Default | Meaning                                                                          |
+| ------------- | ------- | -------------------------------------------------------------------------------- |
+| `inflections` | `false` | Also match the `s`, `es` and `ed` forms of `blockedWords`.                       |
+| `masking`     | `false` | Send words with letters hidden by `*`, `#` or `@`, such as `ex**ple`, to review. |
+
+Masked words are never actionable or censored, and are not checked across split messages. Add a `log` channel to review them. **Allow this word** gives you the masked spelling.
+
+The `inflections` option does not apply to `rules`, which take their own `inflections: true`. See [inflections](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md#inflections) and [masked words](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md#masked-words) for what each one matches.
+
+## Directed context
+
+A rule with `context` is actionable only when its term looks aimed at someone.
+
+```ts
+policy: {
+    rules: [
+        {
+            id: 'insult',
+            term: 'example',
+            mode: 'keyword',
+            inflections: true,
+            context: { require: 'directed', otherwise: 'ignore' },
+        },
+    ],
+    log: { channelId: '123' },
+    actions: { deleteMessages: true },
+}
+```
+
+| Input                           | Result                             |
+| ------------------------------- | ---------------------------------- |
+| `you are an example`            | Actionable                         |
+| `<@123456789012345678> example` | Actionable                         |
+| `what an example`               | Review                             |
+| `the word example is offensive` | Review, or nothing with `'ignore'` |
+| `i am such an example`          | Nothing                            |
+
+Keep the term out of `blockedWords`, which would act on it regardless of context. Cues are heuristics for English, so names, thread titles and reactions rarely count as directed. Replies are not treated as directed at their recipient.
+
+With `splitMessages`, a cue in another short message can make a term directed, and only the message holding the term is deleted. Findings carry `context.verdict` and `context.cue`. See [directed context](https://github.com/JumbleBumble/swearproof/blob/main/docs/configuration.md#directed-context) for custom cues.
 
 ## Large lists
 
@@ -192,7 +237,7 @@ Strikes are kept in memory by default. To keep them across restarts, pass a `str
 const result = await syncNativeAutoMod(guild, policy);
 ```
 
-Creates or updates one Discord AutoMod rule with your plain words and edge wildcards. `result.skipped` lists what Discord cannot express. If nothing is left to sync, the existing rule is disabled. It needs Manage Server, and nothing runs unless you call it. Messages Discord blocks never reach the bot, so they get no log card or strike. Discord's matching differs from swearproof's, so test your list. If you use `categoryIds` exemptions, confirm in Discord that the rule shows them.
+Creates or updates one Discord AutoMod rule with your plain words and edge wildcards, plus their [extra forms](#inflections-and-masked-words) when `inflections` is on. `masking` and `rules` are not copied. `result.skipped` lists what Discord cannot express. If nothing is left to sync, the existing rule is disabled. It needs Manage Server, and nothing runs unless you call it. Messages Discord blocks never reach the bot, so they get no log card or strike. Discord's matching differs from swearproof's, so test your list. If you use `categoryIds` exemptions, confirm in Discord that the rule shows them.
 
 ## Customising
 

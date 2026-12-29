@@ -6,7 +6,7 @@ import type {
     TextFragment,
 } from 'swearproof';
 
-import { cleanDiscordText } from './text.js';
+import { cleanDiscordText, type CleanedText } from './text.js';
 import type {
     Finding,
     GuardOptions,
@@ -23,7 +23,7 @@ export interface TextGuard {
     check(text: string, surface?: string): TextVerdict;
     /** Mask actionable matches. Defaults to escaped asterisks. */
     censor(text: string, mask?: Mask): string;
-    /** Actionable findings spanning two or more fragments. */
+    /** Actionable findings that need two or more fragments. */
     checkFragments(fragments: readonly TextFragment[]): {
         readonly incomplete: boolean;
         readonly matches: readonly SwearproofMatch[];
@@ -78,6 +78,8 @@ function buildDetectors(
         cache,
         numericMatches,
         evasion,
+        masking,
+        inflections,
     } = options;
     const words = chunk(blockedWords, 'blockedWords', warn);
     const raw = chunk(rawBlockedPatterns, 'rawBlockedPatterns', warn);
@@ -94,6 +96,8 @@ function buildDetectors(
         ...(cache && { cache }),
         ...(numericMatches !== undefined && { numericMatches }),
         ...(evasion !== undefined && { evasion }),
+        ...(masking !== undefined && { masking }),
+        ...(inflections !== undefined && { inflections }),
     };
     const count = Math.max(1, words.length, raw.length);
     return Array.from(
@@ -117,8 +121,35 @@ function tokensAt(text: string, spans: readonly SourceSpan[]): string[] {
                 (s) => s.start < t.index + t[0].length && s.end > t.index,
             ),
         )
-        .map((t) => t[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+        .map((t) =>
+            t[0]
+                .replace(/\\(?=\*)/gu, '')
+                .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''),
+        )
         .filter(Boolean);
+}
+
+/** Drop context findings that no longer apply to the text as users see it. */
+function dropDismissed(
+    findings: Map<string, Finding>,
+    seen: ReadonlyMap<string, Finding>,
+    cleaned: CleanedText,
+): void {
+    const shown = new Set(
+        Array.from(
+            { length: cleaned.text.length },
+            (_, i) => cleaned.toOriginal({ start: i, end: i + 1 }).start,
+        ),
+    );
+    for (const [key, finding] of findings) {
+        if (
+            finding.context &&
+            !seen.has(key) &&
+            finding.sourceSpans.every((s) => shown.has(s.start))
+        ) {
+            findings.delete(key);
+        }
+    }
 }
 
 /** Apply the `onIncomplete` policy to the outcome of one or more scans. */
@@ -147,10 +178,8 @@ export function createTextGuard(
     const check = (original: string, surface = 'text'): TextVerdict => {
         const findings = new Map<string, Finding>();
         let incomplete = false;
-        const scan = (
-            text: string,
-            map: (span: SourceSpan) => SourceSpan,
-        ): void => {
+        const scan = (text: string, map: (span: SourceSpan) => SourceSpan) => {
+            let complete = true;
             const found = new Map<string, Finding>();
             for (const detector of detectors) {
                 let detailed;
@@ -158,10 +187,10 @@ export function createTextGuard(
                     detailed = detector.analyzeDetailed(text);
                 } catch (error) {
                     if (!(error instanceof RangeError)) throw error;
-                    incomplete = true;
+                    complete = false;
                     continue;
                 }
-                if (!detailed.complete) incomplete = true;
+                if (!detailed.complete) complete = false;
                 for (const match of detailed.result?.matches ?? []) {
                     const sourceSpans = match.sourceSpans.map(map);
                     const key = [
@@ -181,6 +210,7 @@ export function createTextGuard(
                         methodIds: match.methodIds,
                         sourceSpans,
                         ...(match.evasion && { evasion: match.evasion }),
+                        ...(match.context && { context: match.context }),
                         ...(match.decodedContent !== undefined && {
                             decodedContent: match.decodedContent,
                         }),
@@ -188,11 +218,16 @@ export function createTextGuard(
                 }
             }
             for (const [key, finding] of found) findings.set(key, finding);
+            incomplete ||= !complete;
+            return { found, complete };
         };
 
         scan(original, (span) => span);
         const cleaned = cleanDiscordText(original);
-        if (cleaned.text !== original) scan(cleaned.text, cleaned.toOriginal);
+        if (cleaned.text !== original) {
+            const { found, complete } = scan(cleaned.text, cleaned.toOriginal);
+            if (complete) dropDismissed(findings, found, cleaned);
+        }
 
         return toVerdict([...findings.values()], incomplete, onIncomplete);
     };
@@ -241,7 +276,8 @@ export function createTextGuard(
                     ...(detailed.result?.matches ?? []).filter(
                         (m) =>
                             m.disposition === 'actionable' &&
-                            (m.fragmentIds?.length ?? 0) > 1,
+                            ((m.fragmentIds?.length ?? 0) > 1 ||
+                                m.context?.verdict === 'directed'),
                     ),
                 );
             }

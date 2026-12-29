@@ -1,5 +1,6 @@
 import type {
     ConfidenceLevel,
+    ContextAssessment,
     DetectionDisposition,
     DetectionMethodId,
     EvasionAssessment,
@@ -260,6 +261,8 @@ export interface Finding {
     readonly decodedContent?: string;
     /** Set when evasion scoring examined this match. */
     readonly evasion?: EvasionAssessment;
+    /** Set for rules with a context requirement. */
+    readonly context?: ContextAssessment;
 }
 
 /** The result of a scan. */
@@ -280,7 +283,7 @@ interface BaseVerdict extends TextVerdict {
 export interface MessageVerdict extends BaseVerdict {
     readonly kind: 'message';
     readonly message: DiscordMessage;
-    /** More than one for split-message findings. */
+    /** The messages at fault. Can differ from `message` for split findings. */
     readonly targets: readonly DiscordMessage[];
 }
 /** Result for a display name. */

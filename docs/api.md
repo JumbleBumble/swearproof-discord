@@ -46,9 +46,9 @@ Inspect methods take no action.
 | `incomplete` | The scan could not finish                            |
 | `findings`   | Matched term, surface, confidence, methods and spans |
 
-A finding examined by evasion scoring also has `evasion`, with a `score` and `signals`.
+A finding examined by evasion scoring also has `evasion`, with a `score` and `signals`. A finding from a rule with [`context`](configuration.md#directed-context) has `context`, with a `verdict` and `cue`.
 
-Message verdicts include `targets`, which holds several messages for a split match.
+Message verdicts include `targets`, the messages at fault. A split match can have several, or one that is not the latest `message`.
 
 ## Action results
 
@@ -60,11 +60,11 @@ Types are `delete`, `timeout`, `nickname`, `thread-name`, `strike`, `warn`, `rep
 
 `createTextGuard(options, warn?)` needs no Discord client.
 
-| Method                      | Return                                |
-| --------------------------- | ------------------------------------- |
-| `check(text, surface?)`     | `TextVerdict`                         |
-| `censor(text, mask?)`       | Text with actionable matches masked   |
-| `checkFragments(fragments)` | Actionable matches spanning fragments |
+| Method                      | Return                               |
+| --------------------------- | ------------------------------------ |
+| `check(text, surface?)`     | `TextVerdict`                        |
+| `censor(text, mask?)`       | Text with actionable matches masked  |
+| `checkFragments(fragments)` | Actionable matches needing fragments |
 
 ## Other exports
 

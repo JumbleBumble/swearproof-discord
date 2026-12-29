@@ -64,7 +64,7 @@ export function formatVerdict(
         `${status}${verdict.incomplete ? ' (scan incomplete)' : ''}`,
         ...verdict.findings.map(
             (f) =>
-                `- ${inlineCode(f.word)} in ${f.surface.split(':')[0]} (${f.confidence}, ${f.methodIds.join(', ')})`,
+                `- ${inlineCode(f.word)} in ${f.surface.split(':')[0]} (${f.confidence}, ${f.methodIds.join(', ')}${f.context ? `, ${f.context.verdict}` : ''})`,
         ),
         ...results.map(
             (r) =>

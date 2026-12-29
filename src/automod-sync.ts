@@ -31,6 +31,14 @@ interface SyncGuild {
     };
 }
 
+/** The extra forms that swearproof's `inflections` option matches. */
+function inflectionsOf(word: string): string[] {
+    if (!/[a-z]$/iu.test(word)) return [];
+    const forms = [`${word}s`, /e$/iu.test(word) ? `${word}d` : `${word}ed`];
+    if (/(?:[sxzo]|ch|sh)$/iu.test(word)) forms.push(`${word}es`);
+    return forms;
+}
+
 /** Copy plain blocked words into a native AutoMod rule. Needs Manage Server. */
 export async function syncNativeAutoMod(
     discordGuild: object,
@@ -38,10 +46,17 @@ export async function syncNativeAutoMod(
     options: SyncOptions = {},
 ): Promise<SyncResult> {
     const guild = discordGuild as SyncGuild;
-    const words = [...new Set(policy.blockedWords ?? [])];
+    const blocked = policy.blockedWords ?? [];
+    const words = [
+        ...new Set([
+            ...blocked,
+            ...(policy.inflections ? blocked.flatMap(inflectionsOf) : []),
+        ]),
+    ];
     const fits = (w: string) => w.length <= 60 && SIMPLE.test(w);
     const keywords = words.filter(fits).slice(0, 1_000);
-    const skipped = words.filter((w) => !keywords.includes(w));
+    const synced = new Set(keywords);
+    const skipped = words.filter((w) => !synced.has(w));
 
     const name = options.ruleName ?? DEFAULT_RULE_NAME;
     const dryRun = options.dryRun ?? policy.dryRun;

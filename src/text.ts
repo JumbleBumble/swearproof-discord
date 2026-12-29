@@ -8,11 +8,11 @@ export interface CleanedText {
 }
 
 const DISCORD_SYNTAX =
-    /<a?:\w{2,32}:\d{17,20}>|\[([^\]\n]{1,256})\]\(<?https?:\/\/[^\s)]{1,2000}>?\)|(?<=[\u{1F1E6}-\u{1F1FF}])[\u200B-\u200D\u2060\uFEFF]+(?=[\u{1F1E6}-\u{1F1FF}])|([\u{1F1E6}-\u{1F1FF}])/gu;
+    /<a?:\w{2,32}:\d{17,20}>|(?<=<@)!(?=\d{17,20}>)|\\(?=\*)|\[([^\]\n]{1,256})\]\(<?https?:\/\/[^\s)]{1,2000}>?\)|(?<=[\u{1F1E6}-\u{1F1FF}])[\u200B-\u200D\u2060\uFEFF]+(?=[\u{1F1E6}-\u{1F1FF}])|([\u{1F1E6}-\u{1F1FF}])/gu;
 
 const REGIONAL_A = 0x1f1e6;
 
-/** Read custom emoji, masked links and letter emoji as users see them. */
+/** Read custom emoji, masked links, letter emoji and `\*` as users see them. */
 export function cleanDiscordText(original: string): CleanedText {
     let text = '';
     const starts: number[] = [];

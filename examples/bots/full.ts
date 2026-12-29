@@ -13,6 +13,17 @@ const logChannelId = process.env.LOG_CHANNEL_ID;
 
 const policy: Policy = {
     blockedWords: ['pineapple'],
+    inflections: true,
+    masking: true,
+    rules: [
+        {
+            id: 'insult',
+            term: 'coconut',
+            mode: 'keyword',
+            inflections: true,
+            context: { require: 'directed' },
+        },
+    ],
     surfaces: {
         embeds: true,
         polls: true,
@@ -51,7 +62,6 @@ const client = new Client({
         GatewayIntentBits.GuildMessageReactions,
         GatewayIntentBits.MessageContent,
     ],
-    // For reactions on older messages
     partials: [Partials.Message, Partials.Channel, Partials.Reaction],
 });
 

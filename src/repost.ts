@@ -35,7 +35,12 @@ export async function planRepost(
     const { message } = verdict;
     if (message.author.bot || message.webhookId)
         return { skip: 'bot or webhook message' };
-    if (verdict.targets.length !== 1) return { skip: 'split messages' };
+    if (
+        verdict.targets.length !== 1 ||
+        verdict.findings.some((f) => f.surface.startsWith('split messages'))
+    ) {
+        return { skip: 'split messages' };
+    }
     if (verdict.incomplete) return { skip: 'scan incomplete' };
     const blocked = verdict.findings.filter(
         (f) => f.disposition === 'actionable',

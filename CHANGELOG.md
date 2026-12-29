@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0 — swearproof 0.5
+
+- Requires swearproof 0.5, with faster scans.
+- Added the `masking` and `inflections` policy options, and support for `inflections` and `context` on rules. See [the configuration guide](docs/configuration.md#directed-context).
+- Findings include `context` for rules that require it, and log cards and `formatVerdict` show it.
+- With `inflections`, `syncNativeAutoMod` also copies the plural and past forms.
+- Split-message checks act on a term that another message makes directed. Only the message holding the term is deleted.
+- Uppercase letter and digit codes such as `A55` now follow `numericMatches`, which sends them to review by default.
+- `\*` and `<@!id>` mentions are now read as users see them.
+- Split-message findings are never reposted, even when only one message is removed.
+
 ## 2.1.0 — Saved reviews
 
 - Added a optional `reviewStore` option, so pending reviews survive a restart. See [the configuration guide](docs/configuration.md#keeping-reviews-across-restarts).

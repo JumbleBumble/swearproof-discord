@@ -22,12 +22,15 @@ With `example` on your block list, these are detected:
 | Masked links             | `[ex](https://example.org)ample`            |
 | Letter emoji             | `🇪🇽🇦🇲🇵🇱🇪`                                   |
 | Split messages           | `exam` then `ple` (with `splitMessages` on) |
+| Plural and past forms    | `examples` (with `inflections` on)          |
+| Masked letters           | `ex**ple`, for review (with `masking` on)   |
 
 Detection is heuristic, so no filter catches everything.
 
 ## Features
 
 - **Message filtering:** new and edited messages, embeds, polls, forwards, filenames and stickers.
+- **Directed context:** act on a word only when it looks [aimed at someone](docs/configuration.md#directed-context).
 - **Name filtering:** nicknames, display names, thread names and forum post titles.
 - **Reaction filtering:** words spelled with letter emoji reactions.
 - **Moderation actions:** delete, timeout, warnings and strikes, rename, restore names or censored repost.
@@ -44,7 +47,7 @@ No word list is included. Nothing is deleted, timed out or renamed unless you tu
 npm install swearproof-discord swearproof discord.js
 ```
 
-The package uses ESM and includes TypeScript declarations. It needs Node.js 18 or newer, discord.js 14.22 or newer and swearproof 0.3. See [compatibility](docs/compatibility.md).
+The package uses ESM and includes TypeScript declarations. It needs Node.js 18 or newer, discord.js 14.22 or newer and swearproof 0.5. See [compatibility](docs/compatibility.md).
 
 ## Quick start: add a word filter to your Discord bot
 

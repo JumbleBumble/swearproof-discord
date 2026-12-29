@@ -102,6 +102,9 @@ export function buildLogCard(
                     (f.evasion?.signals.length
                         ? ` · evasion: ${f.evasion.signals.map((s) => s.id).join(', ')}`
                         : '') +
+                    (f.context
+                        ? ` · context: ${f.context.verdict} (${f.context.cue})`
+                        : '') +
                     (f.decodedContent && options.includeContent !== false
                         ? ` · decoded: ${escapeMarkdown(f.decodedContent)}`
                         : ''),
@@ -123,7 +126,11 @@ export function buildLogCard(
             .join('\n'),
         700,
     );
-    if (verdict.kind === 'message' && verdict.targets.length > 1) {
+    if (
+        verdict.kind === 'message' &&
+        (verdict.targets.length > 1 ||
+            verdict.targets.some((m) => m.id !== verdict.message.id))
+    ) {
         add(
             'Contributing messages',
             verdict.targets
